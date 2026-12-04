@@ -65,7 +65,7 @@ public final class TransformUtil {
                             entry.getItem(1).cast("double"));
                 });
         return input.select(
-                col("GKGRecordID").alias("gkg_id"),
+                coalesce(col("GKGRecordID"), lit("NaN")).alias("gkg_id"),
                 to_date(col("pub_date"), "yyyyMMdd").alias("partition_date"),
                 col("batch_time"),
                 map_from_entries(gcamTransformed).alias("gcam_records"));
@@ -82,15 +82,16 @@ public final class TransformUtil {
                 col("V2SourceCollectionIdentifier").alias("source_collection_ident"),
                 col("V2SourceCommonName").alias("source_common_name"),
                 col("V2_1SharingImage").alias("sharing_image"),
+                to_timestamp(concat(col("pub_date"), col("batch_time")), "yyyyMMddHHmmss").alias("file_datetime"),
                 // NOTE: this will be repartitioned in the compaction workflow
-                pmod(hash(col("V2SourceCollectionIdentifier"),
-                        col("V2DocumentIdentifier")), lit(128)).alias("partition_hash"));
+                coalesce(pmod(hash(col("V2SourceCollectionIdentifier"),
+                        col("V2DocumentIdentifier")), lit(128)), lit(-1)).alias("partition_hash"));
     }
 
     private static Dataset<Row> extractGKG(Dataset<Row> input) {
         Column toneArray = split(col("V1_5Tone"), ",");
         return input.select(
-                col("GKGRecordID").alias("gkg_id"),
+                coalesce(col("GKGRecordID"), lit("NaN")).alias("gkg_id"),
                 concat_ws(
                         "|",
                         col("V2SourceCollectionIdentifier"),
@@ -126,18 +127,18 @@ public final class TransformUtil {
                 locationKey,
                 concat_ws(
                         "|",
-                        col("GKGRecordID"),
+                        coalesce(col("GKGRecordID"), lit("NaN")),
                         locationRecord.getItem(8)).alias("gkg_location_id"), // it's a PK but I might not need it.
                 to_date(col("pub_date"), "yyyyMMdd").alias("partition_date"),
                 col("batch_time"),
-                col("GKGRecordID").alias("gkg_id"),
+                coalesce(col("GKGRecordID"), lit("NaN")).alias("gkg_id"),
                 locationRecord.getItem(0).alias("type"),
                 locationRecord.getItem(1).alias("fullname"),
                 locationRecord.getItem(2).alias("country_code"),
                 locationRecord.getItem(3).alias("adm1_code"),
                 locationRecord.getItem(4).alias("adm2_code"),
-                locationRecord.getItem(5).cast("double").alias("latitude"),
-                locationRecord.getItem(6).cast("double").alias("longitude"),
+                locationRecord.getItem(5).try_cast("double").alias("latitude"),
+                locationRecord.getItem(6).try_cast("double").alias("longitude"),
                 locationRecord.getItem(7).alias("feature_id"),
                 locationRecord.getItem(8).cast("int").alias("offset"));
     }
@@ -157,11 +158,11 @@ public final class TransformUtil {
                         "|",
                         col("pub_date"),
                         col("batch_time"),
-                        col("GKGRecordID"),
+                        coalesce(col("GKGRecordID"), lit("NaN")),
                         safeGet(countRecord, 10)).alias("count_computed_id"),
                 to_date(col("pub_date"), "yyyyMMdd").alias("partition_date"),
                 col("batch_time"),
-                col("GKGRecordID").alias("gkg_id"),
+                coalesce(col("GKGRecordID"), lit("NaN")).alias("gkg_id"),
                 safeGet(countRecord, 0).alias("count_type"),
                 safeGet(countRecord, 1).cast("long").alias("count"),
                 safeGet(countRecord, 2).alias("object_type"),
@@ -181,7 +182,7 @@ public final class TransformUtil {
                 .filter(col("exploded").notEqual("")); // themes ends with trailing ;
         Column themeRecord = split(col("exploded"), ",");
         return exploded.select(
-                col("GKGRecordID").alias("gkg_id"),
+                coalesce(col("GKGRecordID"), lit("NaN")).alias("gkg_id"),
                 to_date(col("pub_date"), "yyyyMMdd").alias("partition_date"),
                 col("batch_time"),
                 themeRecord.getItem(0).alias(target),
@@ -195,7 +196,7 @@ public final class TransformUtil {
                 explode(split(col("V2_1EnhancedDates"), ";")));
         Column dateRecord = split(col("date_exploded"), "#");
         return dateExploded.select(
-                col("GKGRecordID").alias("gkg_id"),
+                coalesce(col("GKGRecordID"), lit("NaN")).alias("gkg_id"),
                 to_date(col("pub_date"), "yyyyMMdd").alias("partition_date"),
                 col("batch_time"),
                 dateRecord.getItem(0).cast("int").alias("date_resolution"),
@@ -213,7 +214,7 @@ public final class TransformUtil {
         Column quotationRecord = split(col("quotation_exploded"), "\\|");
 
         return quotationExploded.select(
-                col("GKGRecordID").alias("gkg_id"),
+                coalesce(col("GKGRecordID"), lit("NaN")).alias("gkg_id"),
                 to_date(col("pub_date"), "yyyyMMdd").alias("partition_date"),
                 col("batch_time"),
                 quotationRecord.getItem(0).cast("int").alias("offset"),
@@ -228,7 +229,7 @@ public final class TransformUtil {
                 explode(split(col("V2_1AllNames"), ";")));
         Column allNamesRecord = split(col("all_names_exploded"), ",");
         return allNamesExploded.select(
-                col("GKGRecordID").alias("gkg_id"),
+                coalesce(col("GKGRecordID"), lit("NaN")).alias("gkg_id"),
                 to_date(col("pub_date"), "yyyyMMdd").alias("partition_date"),
                 col("batch_time"),
                 allNamesRecord.getItem(0).alias("name"),
@@ -241,7 +242,7 @@ public final class TransformUtil {
                 explode(split(col("V2_1Amounts"), ";"))).filter(col("amounts_exploded").notEqual(""));
         Column amountsRecord = split(col("amounts_exploded"), ",");
         return amountsExploded.select(
-                col("GKGRecordID").alias("gkg_id"),
+                coalesce(col("GKGRecordID"), lit("NaN")).alias("gkg_id"),
                 to_date(col("pub_date"), "yyyyMMdd").alias("partition_date"),
                 col("batch_time"),
                 amountsRecord.getItem(0).try_cast("double").alias("amount"),
@@ -271,7 +272,7 @@ public final class TransformUtil {
     /* This is consumed by Neo4j loader downstream */
     private static Dataset<Row> extractActorsAndAction(Dataset<Row> input) {
         return input.select(
-                col("GlobalEventID").alias("event_id"),
+                coalesce(col("GlobalEventID"), lit("NaN")).alias("event_id"),
                 // actor 1
                 col("Actor1Code").alias("actor1_code"),
                 col("Actor1Name").alias("actor1_name"),
@@ -335,7 +336,7 @@ public final class TransformUtil {
     private static Map<String, Dataset<Row>> normalizeEvents(Dataset<Row> input) {
         Map<String, Dataset<Row>> tableMap = new HashMap<>();
         Dataset<Row> silver_events = input.select(
-                col("GlobalEventID").alias("event_id"),
+                coalesce(col("GlobalEventID"), lit("NaN")).alias("event_id"),
                 col("Day").cast("int").alias("day"),
                 col("MonthYear").cast("int").alias("month_year"),
                 col("Year").cast("int").alias("year"),
@@ -357,7 +358,7 @@ public final class TransformUtil {
                         col("MentionType"),
                         col("MentionIdentifier"))
                         .alias("document_id"),
-                col("GlobalEventID").alias("event_id"),
+                coalesce(col("GlobalEventID"), lit("NaN")).alias("event_id"),
                 to_date(col("pub_date"), "yyyyMMdd").alias("partition_date"),
                 col("batch_time"),
                 to_date(col("EventTimeDate"), "yyyyMMddHHmmss").alias("event_time_date"),
@@ -369,7 +370,7 @@ public final class TransformUtil {
                 col("InRawText").equalTo("1").alias("in_raw_text"), // type safety. casting bindly can backfire
                 col("Confidence").cast("int").alias("confidence"),
                 col("MentionDocLen").cast("int").alias("mention_doc_len"),
-                col("MentionDocTone").cast("double").alias("mention_doc_tone"),
+                col("MentionDocTone").try_cast("double").alias("mention_doc_tone"),
                 col("Extras").alias("extras"), // currently unused, apparently.
                 col("Actor1CharOffset").cast("int").alias("actor1_char_offset"),
                 col("Actor2CharOffset").cast("int").alias("actor2_char_offset"),
@@ -451,12 +452,11 @@ public final class TransformUtil {
                 .orderBy(col("file_datetime").desc());
 
         // dedupe if same doc id exists. although i think the composite key is stable
-        Dataset<Row> merged = existingDF
+        return existingDF
                 .unionByName(newDF)
                 .withColumn("rn", row_number().over(w))
                 .filter(col("rn").equalTo(1))
                 .drop("rn");
-        return merged;
     }
 
     public static Map<String, Dataset<Row>> normalizeTable(Dataset<Row> input, String tableName) {

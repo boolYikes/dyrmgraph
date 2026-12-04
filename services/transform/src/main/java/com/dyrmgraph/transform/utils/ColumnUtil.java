@@ -42,7 +42,7 @@ public final class ColumnUtil {
                 };
         return when(
                 featureId.isNotNull().and(not(featureId.equalTo(""))),
-                concat(lit("fid:"), featureId))
+                concat_ws("", lit("fid:"), featureId))
                 .otherwise(concat_ws(":", columns))
                 .alias("location_computed_id");
     }

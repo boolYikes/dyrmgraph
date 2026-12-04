@@ -5,6 +5,7 @@ from airflow.providers.docker.operators.docker import DockerOperator
 from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
 from callbacks.failure import on_dag_failure_notify, push_and_log
+from callbacks.success import on_manifest_success_callback
 from operators.dict_branch import DictBranchOperator
 from operators.fail import FailOperator
 from pendulum import datetime
@@ -16,6 +17,7 @@ with DAG(
     start_date=datetime(2026, 6, 11, 0, 15, 0, tz="Asia/Seoul"),
     tags=["gdelt", "manifest", "latest"],
     on_failure_callback=on_dag_failure_notify,
+    on_success_callback=on_manifest_success_callback,
     default_args={
         "owner": "dyrmgraph_airflow",
         "retries": 0,
@@ -26,7 +28,7 @@ with DAG(
     # TODO: Use docker/pod operator and invoke programs under ingest/
     check_manifest_file_is_uploaded = DockerOperator(
         task_id="t1_check_manifest_file_is_uploaded",
-        image="xuanminator/dyrmgraph_ingest:latest",
+        image="xuanminator/dyrmgraph_ingest:1.0",
         command="python -m ingest.gdelt_manifest",
         retries=3,
         retry_delay=120,
@@ -38,6 +40,7 @@ with DAG(
         retrieve_output_path=path.join(environ["PICKLE_PATH"], "result.pkl"),
         network_mode="docker_default",  # change if using full docker compose profile
         environment={
+            "RUN_ID": "{{ dag_run.run_id }}",
             "MANIFEST_PG_USER": environ["MANIFEST_PG_USER"],
             "MANIFEST_PG_DB": environ["MANIFEST_PG_DB"],
             "MANIFEST_PG_HOST": environ["MANIFEST_PG_HOST_DN"],

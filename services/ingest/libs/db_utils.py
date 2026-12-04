@@ -36,11 +36,13 @@ def create_table(cursor: Cursor):
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS manifest_registry (
             hash TEXT PRIMARY KEY,
+            run_id TEXT,
             size INTEGER,
             url TEXT,
             basename TEXT,
             filedate TIMESTAMPTZ,
             fileformat TEXT,
+            duration BIGINT,
             processed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
         )
     """)
@@ -64,11 +66,11 @@ def insert_record(cursor: Cursor, result):
             cursor.execute(
                 """
                 INSERT INTO manifest_registry 
-                    (hash, size, url, basename, filedate, fileformat)
-                VALUES (%s, %s, %s, %s, %s, %s)
+                    (run_id, hash, size, url, basename, filedate, fileformat)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
                 ON CONFLICT (hash) DO NOTHING
             """,
-                (f["hash"], int(f["size"]), f["url"], f["basename"], dt, f["format"]),
+                (result["run_id"], f["hash"], int(f["size"]), f["url"], f["basename"], dt, f["format"]),
             )
 
 
@@ -96,6 +98,8 @@ def create_csv_file_registry_table(cursor: Cursor):
             object_name TEXT,
             object_path TEXT,
             status TEXT,
+            size BIGINT,
+            duration BIGINT,
             processed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
         )
     """)  # NOTE: basename, in this case (the right side of unique()), is not indexed alone in pg!, e.g.: WHERE basename = 'xxx' is not guaranteed O(logn)
@@ -121,7 +125,7 @@ def insert_csv_file_record(cursor: Cursor, prepared_statements: list[tuple]):
     execute_values(
         cursor,
         """
-        INSERT INTO csv_file_registry (ingestion_id, hash, object_name, object_path)
+        INSERT INTO csv_file_registry (ingestion_id, hash, object_name, object_path, size)
         VALUES %s
         ON CONFLICT (hash, object_name) WHERE status IS NULL
         DO NOTHING

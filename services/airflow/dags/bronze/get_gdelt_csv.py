@@ -5,6 +5,7 @@ from airflow.providers.common.sql.operators.sql import SQLExecuteQueryOperator
 from airflow.providers.docker.operators.docker import DockerOperator
 from airflow.providers.standard.operators.empty import EmptyOperator
 from callbacks.failure import on_dag_failure_notify, push_and_log
+from callbacks.success import on_csv_success_callback
 from operators.dict_branch import DictBranchOperator
 from operators.fail import FailOperator
 from pendulum import datetime
@@ -16,6 +17,7 @@ with DAG(
     start_date=datetime(2026, 6, 11, 0, 0, 0, tz="Asia/Seoul"),
     tags=["gdelt", "manifest", "download"],
     on_failure_callback=on_dag_failure_notify,
+    on_success_callback=on_csv_success_callback,
     default_args={
         "owner": "dyrmgraph_airflow",
         "retries": 0,
@@ -24,7 +26,7 @@ with DAG(
 ) as dag:
     download_files = DockerOperator(
         task_id="t1_download_files",
-        image="xuanminator/dyrmgraph_ingest:latest",
+        image="xuanminator/dyrmgraph_ingest:1.0",
         command="python -m ingest.gdelt_csv",
         environment={
             "MANIFEST": "{{ dag_run.conf | tojson }}",

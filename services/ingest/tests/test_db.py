@@ -25,19 +25,19 @@ def test_create_table():
     mock_cursor = MagicMock()
     create_table(mock_cursor)
 
-    executed_sql = [
-        normalize_sql(args[0]) for args, kwargs in mock_cursor.execute.call_args_list
-    ]
+    executed_sql = [normalize_sql(args[0]) for args, kwargs in mock_cursor.execute.call_args_list]
 
     assert executed_sql == [
         normalize_sql("""
             CREATE TABLE IF NOT EXISTS manifest_registry (
                 hash TEXT PRIMARY KEY,
+                run_id TEXT,
                 size INTEGER,
                 url TEXT,
                 basename TEXT,
                 filedate TIMESTAMPTZ,
                 fileformat TEXT,
+                duration BIGINT,
                 processed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
             )
         """),
@@ -59,6 +59,7 @@ def test_insert_record():
 
     mock_cursor = MagicMock()
     result = {
+        "run_id": "run_001",
         "status": "is_new_manifest",
         "dt": "20240101123000",
         "files": [
@@ -81,13 +82,11 @@ def test_insert_record():
 
     insert_record(mock_cursor, result)
 
-    executed_sql = [
-        normalize_sql(args[0]) for args, kwargs in mock_cursor.execute.call_args_list
-    ]
+    executed_sql = [normalize_sql(args[0]) for args, kwargs in mock_cursor.execute.call_args_list]
 
     expected_sql = normalize_sql("""
-        INSERT INTO manifest_registry (hash, size, url, basename, filedate, fileformat)
-        VALUES (%s, %s, %s, %s, %s, %s)
+        INSERT INTO manifest_registry (run_id, hash, size, url, basename, filedate, fileformat)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (hash) DO NOTHING
     """)
 
@@ -110,6 +109,7 @@ def test_insert_record_with_non_new_manifest():
                 "format": "txt",
             }
         ],
+        "run_id": "run_001",
     }
 
     insert_record(mock_cursor, result)
@@ -144,9 +144,7 @@ def test_create_csv_file_registry_table():
     mock_cursor = MagicMock()
     create_csv_file_registry_table(mock_cursor)
 
-    executed_sql = [
-        normalize_sql(args[0]) for args, kwargs in mock_cursor.execute.call_args_list
-    ]
+    executed_sql = [normalize_sql(args[0]) for args, kwargs in mock_cursor.execute.call_args_list]
 
     assert executed_sql == [
         normalize_sql("""
@@ -157,6 +155,8 @@ def test_create_csv_file_registry_table():
                 object_name TEXT,
                 object_path TEXT,
                 status TEXT,
+                size BIGINT,
+                duration BIGINT,
                 processed_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
             )
         """),
@@ -182,6 +182,7 @@ def test_insert_csv_file_record():
                 "hash": "abc123",
                 "file_name": "file1.csv",
                 "file_path": "/path/to/file1.csv",
+                "size": 12345,
             }
         ]
 
@@ -191,7 +192,7 @@ def test_insert_csv_file_record():
         args, kwargs = mock_execute_values.call_args
         executed_sql = normalize_sql(args[1])
         expected_sql = normalize_sql("""
-            INSERT INTO csv_file_registry (ingestion_id, hash, object_name, object_path)
+            INSERT INTO csv_file_registry (ingestion_id, hash, object_name, object_path, size)
             VALUES %s
             ON CONFLICT (hash, object_name) WHERE status IS NULL
             DO NOTHING
