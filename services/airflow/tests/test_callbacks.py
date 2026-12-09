@@ -122,3 +122,62 @@ def test_on_dag_failure_notify(monkeypatch):
             embed=mock_embed_instance,
         )
         mock_discord_instance.execute.assert_called_once()
+
+
+def test_on_manifest_success_callback(monkeypatch):
+    monkeypatch.setenv("POSTGRES_CONN_ID", "postgres_conn_id")
+
+    mock_context = {
+        "dag_run": MagicMock(start_date=pendulum.now(), end_date=pendulum.now().add(seconds=30)),
+        "run_id": "test_run_id",
+    }
+
+    with patch("callbacks.success.PostgresHook") as MockPostgresHook:
+        mock_hook_instance = MockPostgresHook.return_value
+        mock_hook_instance.run = MagicMock()
+
+        from callbacks.success import on_manifest_success_callback
+
+        on_manifest_success_callback(mock_context)
+
+        expected_duration = int((mock_context["dag_run"].end_date - mock_context["dag_run"].start_date).total_seconds())
+        expected_sql = """
+            UPDATE manifest_registry
+            SET duration = %s
+            WHERE run_id = %s
+            """
+        expected_parameters = (expected_duration, mock_context["run_id"])
+        actual_sql = mock_hook_instance.run.call_args[0][0]
+        actual_parameters = mock_hook_instance.run.call_args[1]["parameters"]
+        assert "".join(actual_sql.split()) == "".join(expected_sql.split())
+        assert actual_parameters == expected_parameters
+
+
+def test_on_csv_success_callback(monkeypatch):
+    monkeypatch.setenv("POSTGRES_CONN_ID", "postgres_conn_id")
+
+    mock_context = {
+        "dag_run": MagicMock(start_date=pendulum.now(), end_date=pendulum.now().add(seconds=45)),
+        "run_id": "test_run_id",
+    }
+
+    with patch("callbacks.success.PostgresHook") as MockPostgresHook:
+        mock_hook_instance = MockPostgresHook.return_value
+        mock_hook_instance.run = MagicMock()
+
+        from callbacks.success import on_csv_success_callback
+
+        on_csv_success_callback(mock_context)
+
+        expected_duration = int((mock_context["dag_run"].end_date - mock_context["dag_run"].start_date).total_seconds())
+        actual_sql = mock_hook_instance.run.call_args[0][0]
+        actual_parameters = mock_hook_instance.run.call_args[1]["parameters"]
+        expected_sql = """
+            UPDATE csv_file_registry
+            SET duration = %s
+            WHERE ingestion_id = %s
+            """
+        expected_parameters = (expected_duration, mock_context["run_id"])
+
+        assert "".join(actual_sql.split()) == "".join(expected_sql.split())
+        assert actual_parameters == expected_parameters
