@@ -1,5 +1,23 @@
 /**
  * The Main class for the main transformation logic
+ * Resulting xcom payload will look like
+ *  {
+        "status": "is_success",
+        "statistics": {
+            "invalid_total": 10,
+            "valid_total": 1000
+        },
+        "dt_entries": {
+            "2026-07-20T00:15": {
+                "result_tables": { ... },
+                "validation_result": { ... }
+            },
+            "2026-07-20T00:30": {
+                "result_tables": { ... },
+                "validation_result": { ... }
+            }
+        }
+    }
  */
 package com.dyrmgraph.transform;
 
@@ -19,6 +37,7 @@ import org.apache.spark.sql.Dataset;
 import org.apache.spark.sql.Row;
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
+import static org.apache.spark.sql.functions.col;
 
 import java.io.IOException;
 import java.sql.Connection;
@@ -124,11 +143,15 @@ public final class GDELTTables {
                 "invalid_total", (long) 0,
                 "valid_total", (long) 0));
 
+        Map<String, Object> dtEntries = new HashMap<>();
+        result.put("dt_entries", dtEntries);
+
         try {
             for (Map.Entry<LocalDateTime, Map<String, Helpers.Paths>> dateEntry : paths.entrySet()) {
                 Map<String, Object> thisDate = new HashMap<>();
                 LocalDateTime dt = dateEntry.getKey();
-                thisDate.put("run_date", dt.toString());
+
+                dtEntries.put(dt.toString(), thisDate);
 
                 Map<String, Object> invalidResultsByTable = new HashMap<>();
                 Map<String, List<String>> successResultsByTable = new HashMap<>();
@@ -176,6 +199,8 @@ public final class GDELTTables {
                                     .to(Schema.schemaMap.get(dfEntry.getKey()))
                                     .write() // bad casts will fail here
                                     .mode("overwrite")
+                                    .option("partitionOverwriteMode", "dynamic") // otherwise batch_time gets
+                                                                                 // overwritten
                                     .partitionBy("partition_date", "batch_time")
                                     .parquet(outputPath);
                         } else {
@@ -201,7 +226,8 @@ public final class GDELTTables {
 
                                 // String stagingPath = outputPath + "_staging";
 
-                                merged.write() // bad casts will fail here
+                                merged.repartition(col("partition_hash")) // job commit optimization
+                                        .write() // bad casts will fail here
                                         .mode("overwrite")
                                         .partitionBy("partition_hash")
                                         // .parquet(stagingPath);

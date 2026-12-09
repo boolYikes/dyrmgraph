@@ -4,6 +4,7 @@ from airflow.providers.cncf.kubernetes.secret import Secret
 from airflow.providers.common.sql.operators.sql import SQLExecuteQueryOperator
 from airflow.providers.standard.operators.empty import EmptyOperator
 from callbacks.failure import on_dag_failure_notify, push_and_log
+from callbacks.success import on_tf_success_callback
 from handlers.sql_fetch import _handler_fetch_flat_list
 from operators.dict_branch import DictBranchOperator
 from operators.fail import FailOperator
@@ -82,6 +83,7 @@ with DAG(
     start_date=datetime(2026, 6, 11, 0, 0, 0, tz="Asia/Seoul"),
     tags=["gdelt", "csv", "transform"],
     on_failure_callback=on_dag_failure_notify,
+    on_success_callback=on_tf_success_callback,
     max_active_runs=1,
     default_args={
         "owner": "dyrmgraph_airflow",
@@ -107,7 +109,7 @@ with DAG(
                 FOR UPDATE SKIP LOCKED
             )
             UPDATE transform_runs tr
-            SET status = 'claimed'
+            SET status = 'claimed', run_id = '{{ dag_run.run_id }}'
             FROM claimed
             WHERE tr.id = claimed.id
             RETURNING tr.id;
@@ -132,7 +134,7 @@ with DAG(
         kubernetes_conn_id="kubernetes_conn_id",
         name="transform-{{ ts_nodash }}",
         namespace="dyrmgraph",
-        image="xuanminator/dyrmgraph_transform:0.9",
+        image="xuanminator/dyrmgraph_transform:1.21",
         cmds=["/opt/spark/bin/spark-submit"],
         # configs are merged (this and the builder() config from the app)
         # spark-submit should specify provision-related configs
@@ -146,7 +148,7 @@ with DAG(
             "--driver-memory", "2g",
 
             "--conf", "spark.kubernetes.namespace=dyrmgraph",
-            "--conf", "spark.kubernetes.container.image=xuanminator/dyrmgraph_transform:0.9",
+            "--conf", "spark.kubernetes.container.image=xuanminator/dyrmgraph_transform:1.21",
             "--conf", "spark.kubernetes.container.image.pullPolicy=IfNotPresent",
             "--conf", "spark.kubernetes.authenticate.driver.serviceAccountName=spark",
 
@@ -204,7 +206,7 @@ with DAG(
         poll_interval=30.0,
         logging_interval=5,
         service_account_name="spark",
-        do_xcom_push=False,
+        do_xcom_push=True,
     )
     # fmt: on
 
@@ -231,9 +233,11 @@ with DAG(
         conn_id="postgres_conn_id",
         sql="""
             UPDATE transform_runs
-            SET status = 'success'
-            WHERE queued_by = '{{ dag_run.run_id }}'
+            SET status = 'success',
+                log = %(log)s::jsonb
+            WHERE run_id = %(run_id)s
         """,
+        parameters={"log": '{{ ti.xcom_pull(task_ids="t3_perform_transformation") | tojson }}', "run_id": "{{ dag_run.run_id }}"},
         # NOTE: using dagrun id instead for stability at scale
         # parameters={"ids": claim_transform_job.output},
         # sql="""
@@ -250,7 +254,7 @@ with DAG(
         sql="""
             UPDATE transform_runs
             SET status = 'failed'
-            WHERE queued_by = '{{ dag_run.run_id }}'
+            WHERE run_id = '{{ dag_run.run_id }}'
         """,
     )
 

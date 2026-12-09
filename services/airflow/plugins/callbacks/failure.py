@@ -40,6 +40,16 @@ def push_and_log(context: Context) -> None:
     r.lpush("dlq:new", json.dumps(final))
 
 
+def _on_dag_failure_metrics():
+    # db init, use other db than airflow
+    # file, csv-specific: file size
+    # data, layer-agnostic: source name (table name), records per table per batch
+    # data, tf-specific: nomalized fields, tf job duration, spark metrics(skew, spill, etc), invalids, dupes, parquet size
+
+    # dag run: duration, fail or success,
+    ...
+
+
 # NOTE: DagRun-level on_failure_callack does not output exceptions from callbacks.
 # Use it in default_args for debugging
 def on_dag_failure_notify(context: Context) -> None:

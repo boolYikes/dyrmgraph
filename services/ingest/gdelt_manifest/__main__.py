@@ -14,6 +14,7 @@ def main():
     with get_conn() as cur:  # All must succeed or rollback
         create_table(cur)
         result = run_check_latest(cur)
+        result["run_id"] = os.environ["RUN_ID"]
         insert_record(cur, result)
         pickle_path = os.path.join(os.environ["PICKLE_PATH"], "result.pkl")
         pickle_temp = pickle_path + ".tmp"

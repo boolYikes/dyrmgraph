@@ -1,7 +1,8 @@
 ### In Progress
-    
+- [ ] Logging, metrics aggregation
 
 ### Backlog
+- [ ] compress the csv before storing
 - [ ] computed key uniqueness test? 
 - [ ] must reject nulls in regex validation e.g., for gkg_id
 - [ ] the event network table can just store the location computed key for the geo code

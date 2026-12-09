@@ -31,7 +31,7 @@ async def download(manifest: str, csv_download_path: Path, csv_perm_path: Path):
     for file in manifest_obj.files:
         # NOTE: don't use {manifest_obj.dt}. Gets messy in the unzipping process
         file_name = f"{file.basename}.{file.format}"
-        correct_hashes.append({"file_name": file_name, "hash": file.hash})
+        correct_hashes.append({"file_name": file_name, "hash": file.hash, "size": file.size})
         full_path = Path(csv_download_path) / f"{file_name}.zip"
         downloaded_files.append(full_path)
         coroutines.append(download_file(file.url, full_path))
@@ -84,7 +84,7 @@ def archive(valid_hashes: list[dict], cursor: Cursor, ingestion_id: str):
     stmts = []
     for f in valid_hashes:
         key, obj = build_partition_keys(f["file_name"], "bronze")
-        stmts.append((ingestion_id, f["hash"], obj, key))
+        stmts.append((ingestion_id, f["hash"], obj, key, f["size"]))
     inserted = insert_csv_file_record(cursor, stmts)
     return inserted  # must be 3
 

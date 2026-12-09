@@ -154,6 +154,7 @@ public final class Schema {
             .add("source_collection_ident", "string")
             .add("source_common_name", "string")
             .add("sharing_image", "string")
+            .add("file_datetime", "timestamp", false)
             .add("partition_hash", "int", false);
     private static final StructType SILVER_GKG_LOCATIONS_SCHEMA = new StructType()
             .add("location_computed_id", "string", false)
