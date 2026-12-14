@@ -1,7 +1,6 @@
-from os import environ, path
-
 from airflow import DAG
-from airflow.providers.docker.operators.docker import DockerOperator
+from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
+from airflow.providers.cncf.kubernetes.secret import Secret
 from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
 from callbacks.failure import on_dag_failure_notify, push_and_log
@@ -9,6 +8,46 @@ from callbacks.success import on_manifest_success_callback
 from operators.dict_branch import DictBranchOperator
 from operators.fail import FailOperator
 from pendulum import datetime
+
+# TODO: add these secrets to the cluster
+secrets = [
+    Secret(
+        deploy_type="env",
+        deploy_target="MANIFEST_PG_USER",
+        secret="manifest-pg-secret",
+        key="username",
+    ),
+    Secret(
+        deploy_type="env",
+        deploy_target="MANIFEST_PG_DB",
+        secret="manifest-pg-secret",
+        key="db",
+    ),
+    Secret(
+        deploy_type="env",
+        deploy_target="MANIFEST_PG_HOST",
+        secret="manifest-pg-secret",
+        key="host",
+    ),
+    Secret(
+        deploy_type="env",
+        deploy_target="MANIFEST_PG_PORT",
+        secret="manifest-pg-secret",
+        key="port",
+    ),
+    Secret(
+        deploy_type="env",
+        deploy_target="MANIFEST_PG_PASSWORD",
+        secret="manifest-pg-secret",
+        key="password",
+    ),
+    Secret(
+        deploy_type="env",
+        deploy_target="XCOM_OUT",
+        secret="airflow-secret",
+        key="xcom_out",
+    ),
+]
 
 with DAG(
     dag_id="get_gdelt_latest_manifest",
@@ -25,31 +64,30 @@ with DAG(
         # "retry_delay": duration(minutes=5),
     },
 ) as dag:
-    # TODO: Use docker/pod operator and invoke programs under ingest/
-    check_manifest_file_is_uploaded = DockerOperator(
+    # fmt: off
+    check_manifest_file_is_uploaded = KubernetesPodOperator(
         task_id="t1_check_manifest_file_is_uploaded",
+        kubernetes_conn_id="kubernetes_conn_id",
+        name="manifest-{{ ts_nodash }}",
+        namespace="dyrmgraph",
         image="xuanminator/dyrmgraph_ingest:1.0",
-        command="python -m ingest.gdelt_manifest",
-        retries=3,
-        retry_delay=120,
-        # NOTE: sensing the result from downstream makes it too decoupled and flaky
-        # -> instead, directly retrieve the result from the docker operator and decide branching logic here
-        # -> necessitates xcom db cleanup periodically though,
-        # -> but beats having to depend on print() log from the dockeroperator.
-        retrieve_output=True,
-        retrieve_output_path=path.join(environ["PICKLE_PATH"], "result.pkl"),
-        network_mode="docker_default",  # change if using full docker compose profile
-        environment={
+        cmds=["python -m ingest.gdelt_manifest"],
+        image_pull_policy="IfNotPresent",
+        get_logs=True,
+        in_cluster=True,
+        on_finish_action="keep_pod",  # debug
+        # on_finish_action="delete_pod",
+        deferrable=True,
+        env_vars={
             "RUN_ID": "{{ dag_run.run_id }}",
-            "MANIFEST_PG_USER": environ["MANIFEST_PG_USER"],
-            "MANIFEST_PG_DB": environ["MANIFEST_PG_DB"],
-            "MANIFEST_PG_HOST": environ["MANIFEST_PG_HOST_DN"],
-            "MANIFEST_PG_PORT": environ["MANIFEST_PG_PORT"],
-            "MANIFEST_PG_PASSWORD": environ["MANIFEST_PG_PASSWORD"],
-            "PICKLE_PATH": environ["PICKLE_PATH"],
         },
-        auto_remove="success",
+        secrets=secrets,
+        poll_interval=30.0,
+        logging_interval=5,
+        service_account_name="airflow",
+        do_xcom_push=True,
     )
+    # fmt: on
 
     next_step = DictBranchOperator(
         task_id="t2_decide_next_step",

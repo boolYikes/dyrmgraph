@@ -21,6 +21,12 @@ from pendulum import datetime
 secrets = [
     Secret(
         deploy_type="env",
+        deploy_target="CSV_INGESTION_BUCKET",
+        secret="minio-secret",
+        key="INGESTION_BUCKET",
+    ),
+    Secret(
+        deploy_type="env",
         deploy_target="BUCKET",
         secret="minio-secret",
         key="BUCKET",
@@ -66,12 +72,6 @@ secrets = [
         deploy_target="MANIFEST_PG_DB",
         secret="manifest-pg-secret",
         key="db",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="CSV_INGESTION_BUCKET",
-        secret="minio-secret",
-        key="INGESTION_BUCKET",
     ),
 ]
 
@@ -195,6 +195,7 @@ with DAG(
         ],
         image_pull_policy="IfNotPresent",
         get_logs=True,
+        in_cluster=True,
         on_finish_action="keep_pod", # debug
         # on_finish_action="delete_pod",
         deferrable=True,

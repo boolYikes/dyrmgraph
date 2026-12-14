@@ -1,5 +1,5 @@
 ### In Progress
-- [ ] Logging, metrics aggregation
+- [ ] k8s migration
 
 ### Backlog
 - [ ] compress the csv before storing
@@ -11,12 +11,13 @@
 - [ ] Use a singleton logger via a config object
 - [ ] Messy env variables: migrate all to pod operator
 - [ ] XCOM cleaner
-- [ ] on failure callback on a failure operator is awkward semantically. attach callbacks to actual tasks
 - [ ] use Iceberg because merging lookup is a pain
 - [ ] Compaction job (Continue with QueryExecutor.getPendingCompactionJobs)
 - [ ] Backfill, historical
 
 ### Done
+- [x] on failure callback on a failure operator is awkward semantically. attach callbacks to actual tasks
+- [x] Logging, metrics aggregation
 - [x] clear ingestion bucket and do thorough integration test
 - [x] fix validation errors
 - [x] impl airflow handler tests
