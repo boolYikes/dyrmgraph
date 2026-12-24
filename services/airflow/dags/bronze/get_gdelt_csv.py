@@ -1,3 +1,5 @@
+import os
+
 from airflow import DAG
 from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
 from airflow.providers.cncf.kubernetes.secret import Secret
@@ -12,69 +14,21 @@ from pendulum import datetime
 secrets = [
     Secret(
         deploy_type="env",
-        deploy_target="MINIO_HOST",
-        secret="minio-secret",
-        key="MINIO_HOST",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="MINIO_PORT",
-        secret="minio-secret",
-        key="MINIO_PORT",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="CSV_INGESTION_BUCKET",
-        secret="minio-secret",
-        key="INGESTION_BUCKET",
-    ),
-    Secret(
-        deploy_type="env",
         deploy_target="MINIO_ACCESS_KEY",
-        secret="minio-secret",
+        secret="airflow-app-secret",
         key="AWS_ACCESS_KEY_ID",
     ),
     Secret(
         deploy_type="env",
         deploy_target="MINIO_SECRET_KEY",
-        secret="minio-secret",
+        secret="airflow-app-secret",
         key="AWS_SECRET_ACCESS_KEY",
     ),
     Secret(
         deploy_type="env",
-        deploy_target="MANIFEST_PG_USER",
-        secret="manifest-pg-secret",
-        key="username",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="MANIFEST_PG_DB",
-        secret="manifest-pg-secret",
-        key="db",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="MANIFEST_PG_HOST",
-        secret="manifest-pg-secret",
-        key="host",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="MANIFEST_PG_PORT",
-        secret="manifest-pg-secret",
-        key="port",
-    ),
-    Secret(
-        deploy_type="env",
         deploy_target="MANIFEST_PG_PASSWORD",
-        secret="manifest-pg-secret",
-        key="password",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="XCOM_OUT",
-        secret="airflow-secret",
-        key="xcom_out",
+        secret="airflow-app-secret",
+        key="MANIFEST_PG_PASSWORD",
     ),
 ]
 
@@ -109,8 +63,17 @@ with DAG(
         env_vars={
             "RUN_ID": "{{ dag_run.run_id }}",
             "MANIFEST": "{{ dag_run.conf | tojson }}",
-            "CSV_DOWNLOAD_PATH": "/tmp",
-            "CSV_PERM_PATH": "/tmp",
+            # injected from configmap
+            "CSV_DOWNLOAD_PATH": os.environ.get("CSV_DOWNLOAD_PATH", "/tmp"),
+            "CSV_PERM_PATH": os.environ.get("CSV_PERM_PATH", "/tmp"),
+            "XCOM_OUT": os.environ.get("XCOM_OUT", "/airflow/xcom"),
+            "CSV_INGESTION_BUCKET": os.environ.get("CSV_INGESTION_BUCKET", "gdelt-raw-csv"), 
+            "MINIO_HOST": os.environ.get("MINIO_HOST", "minio.minio.svc.cluster.local"),
+            "MINIO_PORT": os.environ.get("MINIO_PORT", "9000"),
+            "MANIFEST_PG_USER": os.environ.get("MANIFEST_PG_USER", "dg_run_meta_user"),
+            "MANIFEST_PG_DB": os.environ.get("MANIFEST_PG_DB", "dg_run_meta_db"),
+            "MANIFEST_PG_HOST": os.environ.get("MANIFEST_PG_HOST", "run-meta-db.dyrmgraph.svc.cluster.local"),
+            "MANIFEST_PG_PORT": os.environ.get("MANIFEST_PG_PORT", "5432"),
         },
         secrets=secrets,
         poll_interval=30.0,
