@@ -59,7 +59,7 @@ def main():
             # raise ValueError(f"Failed to pickle and dump result: {e}")
 
         try:
-            pickle_path = os.path.join(os.environ["PICKLE_PATH"], "csv_file_result.pkl")
+            pickle_path = os.path.join(os.environ["XCOM_OUT"], "result.json")
             pickle_temp = pickle_path + ".tmp"
             pickle_and_dump(
                 {**result, "files": list(map(lambda p: str(p), result["files"]))},

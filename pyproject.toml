@@ -16,3 +16,6 @@ include = ["libs*", "services*"]
 
 [tool.ruff]
 line-length = 200
+
+[tool.pytest.ini_options]
+pythonpath = ["services/airflow/common"]

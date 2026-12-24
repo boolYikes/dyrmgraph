@@ -32,7 +32,7 @@
     "postman.settings.dotenv-detection-notification-visibility": false,
     "python.analysis.extraPaths": [
         "./services",
-        "./services/airflow/plugins"
+        "./services/airflow/common"
     ],
     "[java]": {
         "editor.defaultFormatter": "redhat.java",

@@ -1,11 +1,11 @@
 # TODO: the imports for patches probably are not correct. The return values used in assertions might be actual function return values not mocks, hence pass the tests
 import os
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import aiofiles
 import aiohttp
 import pytest
 from ingest.libs.gdelt_utils import download_file
-from mock import AsyncMock, MagicMock, patch
 
 
 @pytest.mark.asyncio
@@ -52,9 +52,7 @@ async def test_download_file_raises_on_http_error(tmp_path):
     URL = "http://example.com/file.txt"
 
     mock_response = MagicMock()
-    mock_response.raise_for_status.side_effect = aiohttp.ClientResponseError(
-        request_info=MagicMock(), history=(), status=500, message="Eeek"
-    )
+    mock_response.raise_for_status.side_effect = aiohttp.ClientResponseError(request_info=MagicMock(), history=(), status=500, message="Eeek")
 
     mock_get_ctx = AsyncMock()
     mock_get_ctx.__aenter__.return_value = mock_response

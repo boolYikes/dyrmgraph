@@ -28,10 +28,10 @@ async def download_file(url: str, path: str, chunk_size: int = 1024, test: bool 
 
 
 def pickle_and_dump(data, path):
-    import pickle
+    import json
 
-    with open(path, "wb") as f:
-        pickle.dump(data, f)
+    with open(path, "w") as f:
+        json.dump(data, f)
 
 
 def parse_line(line: str) -> tuple[str, str, str, str, str, str] | None:

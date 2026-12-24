@@ -3,15 +3,15 @@ from pathlib import Path
 
 # NOTE: tmp_path is predefined in pytest
 def test_pickle_and_dump(tmp_path):
-    from pickle import load
+    from json import load
 
     from ingest.libs.gdelt_utils import pickle_and_dump
 
     data = {"key": "value"}
-    file_path = Path(tmp_path) / "test.pkl"
+    file_path = Path(tmp_path) / "test.json"
     pickle_and_dump(data, file_path)
 
-    with open(file_path, "rb") as f:
+    with open(file_path, "r") as f:
         loaded_data = load(f)
 
     assert loaded_data == data, f"Loaded data doesn't match: {loaded_data} != {data}"
