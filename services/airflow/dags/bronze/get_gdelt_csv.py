@@ -16,13 +16,13 @@ secrets = [
         deploy_type="env",
         deploy_target="MINIO_ACCESS_KEY",
         secret="airflow-app-secret",
-        key="AWS_ACCESS_KEY_ID",
+        key="MINIO_ACCESS_KEY",
     ),
     Secret(
         deploy_type="env",
         deploy_target="MINIO_SECRET_KEY",
         secret="airflow-app-secret",
-        key="AWS_SECRET_ACCESS_KEY",
+        key="MINIO_SECRET_KEY",
     ),
     Secret(
         deploy_type="env",
@@ -49,7 +49,7 @@ with DAG(
     # fmt: off
     download_files = KubernetesPodOperator(
         task_id="t1_download_files",
-        kubernetes_conn_id="kubernetes_conn_id",
+        # kubernetes_conn_id="kubernetes_conn_id",
         name="download-{{ ts_nodash }}",
         namespace="dyrmgraph",
         image="xuanminator/dyrmgraph_ingest:1.0",
