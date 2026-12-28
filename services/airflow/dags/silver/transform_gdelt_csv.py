@@ -1,3 +1,5 @@
+import os
+
 from airflow import DAG
 from airflow.providers.cncf.kubernetes.operators.pod import KubernetesPodOperator
 from airflow.providers.cncf.kubernetes.secret import Secret
@@ -21,57 +23,15 @@ from pendulum import datetime
 secrets = [
     Secret(
         deploy_type="env",
-        deploy_target="CSV_INGESTION_BUCKET",
-        secret="minio-secret",
-        key="INGESTION_BUCKET",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="BUCKET",
-        secret="minio-secret",
-        key="BUCKET",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="AWS_ACCESS_KEY_ID",
-        secret="minio-secret",
-        key="AWS_ACCESS_KEY_ID",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="AWS_SECRET_ACCESS_KEY",
-        secret="minio-secret",
-        key="AWS_SECRET_ACCESS_KEY",
-    ),
-    Secret(
-        deploy_type="env",
         deploy_target="MANIFEST_PG_USER",
-        secret="manifest-pg-secret",
+        secret="run-meta-db-secret",
         key="username",
     ),
     Secret(
         deploy_type="env",
         deploy_target="MANIFEST_PG_PASSWORD",
-        secret="manifest-pg-secret",
+        secret="run-meta-db-secret",
         key="password",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="MANIFEST_PG_HOST",
-        secret="manifest-pg-secret",
-        key="host",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="MANIFEST_PG_PORT",
-        secret="manifest-pg-secret",
-        key="port",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="MANIFEST_PG_DB",
-        secret="manifest-pg-secret",
-        key="db",
     ),
 ]
 
@@ -131,7 +91,7 @@ with DAG(
     # fmt: off
     perform_transformation = KubernetesPodOperator(
         task_id="t3_perform_transformation",
-        kubernetes_conn_id="kubernetes_conn_id",
+        # kubernetes_conn_id="kubernetes_conn_id",
         name="transform-{{ ts_nodash }}",
         namespace="dyrmgraph",
         image="xuanminator/dyrmgraph_transform:1.21",
@@ -164,19 +124,19 @@ with DAG(
             # ENV-Driver
             "--conf", "spark.kubernetes.driverEnv.XCOM_PATH=s3a://system/xcom/{{ dag.dag_id }}/{{ run_id | replace(':', '_') | replace('/', '_') }}/return.json",
             "--conf", "spark.kubernetes.driverEnv.VALIDATION_THRESHOLD=0.9",
+            "--conf", "spark.kubernetes.driverEnv.MANIFEST_PG_DB=$(MANIFEST_PG_DB)",
+            "--conf", "spark.kubernetes.driverEnv.MANIFEST_PG_HOST=$(MANIFEST_PG_HOST)",
+            "--conf", "spark.kubernetes.driverEnv.MANIFEST_PG_PORT=$(MANIFEST_PG_PORT)",
             # Secrets-Driver
-            "--conf", "spark.kubernetes.driver.secretKeyRef.MANIFEST_PG_USER=manifest-pg-secret:username",
-            "--conf", "spark.kubernetes.driver.secretKeyRef.MANIFEST_PG_PASSWORD=manifest-pg-secret:password",
-            "--conf", "spark.kubernetes.driver.secretKeyRef.MANIFEST_PG_DB=manifest-pg-secret:db",
-            "--conf", "spark.kubernetes.driver.secretKeyRef.MANIFEST_PG_HOST=manifest-pg-secret:host",
-            "--conf", "spark.kubernetes.driver.secretKeyRef.MANIFEST_PG_PORT=manifest-pg-secret:port",
-            "--conf", "spark.kubernetes.driver.secretKeyRef.AWS_ACCESS_KEY_ID=minio-secret:AWS_ACCESS_KEY_ID",
-            "--conf", "spark.kubernetes.driver.secretKeyRef.AWS_SECRET_ACCESS_KEY=minio-secret:AWS_SECRET_ACCESS_KEY",
+            "--conf", "spark.kubernetes.driver.secretKeyRef.MANIFEST_PG_USER=run-meta-db-secret:username",
+            "--conf", "spark.kubernetes.driver.secretKeyRef.MANIFEST_PG_PASSWORD=run-meta-db-secret:password",
+            "--conf", "spark.kubernetes.driver.secretKeyRef.AWS_ACCESS_KEY_ID=minio-secret:MINIO_ROOT_USER",
+            "--conf", "spark.kubernetes.driver.secretKeyRef.AWS_SECRET_ACCESS_KEY=minio-secret:MINIO_ROOT_PASSWORD",
             "--conf", "spark.kubernetes.driver.secretKeyRef.BUCKET=minio-secret:BUCKET",
             "--conf", "spark.kubernetes.driver.secretKeyRef.CSV_INGESTION_BUCKET=minio-secret:INGESTION_BUCKET",
             # Secrets-Executors
-            "--conf", "spark.kubernetes.executor.secretKeyRef.AWS_ACCESS_KEY_ID=minio-secret:AWS_ACCESS_KEY_ID",
-            "--conf", "spark.kubernetes.executor.secretKeyRef.AWS_SECRET_ACCESS_KEY=minio-secret:AWS_SECRET_ACCESS_KEY",
+            "--conf", "spark.kubernetes.executor.secretKeyRef.AWS_ACCESS_KEY_ID=minio-secret:MINIO_ROOT_USER",
+            "--conf", "spark.kubernetes.executor.secretKeyRef.AWS_SECRET_ACCESS_KEY=minio-secret:MINIO_ROOT_PASSWORD",
 
             "--conf", "spark.eventLog.enabled=true", # for spark history server
             "--conf", "spark.eventLog.dir=s3a://system/spark-events/",
@@ -199,8 +159,15 @@ with DAG(
         on_finish_action="keep_pod", # debug
         # on_finish_action="delete_pod",
         deferrable=True,
-        env_vars={  # maybe use configmaps instead?
-            "S3_HOST": "http://host.k3d.internal:9000", # not used
+        env_vars={
+            # "S3_HOST": "http://host.k3d.internal:9000", # not used
+            "AWS_ACCESS_KEY_ID": os.environ.get("MINIO_ACCESS_KEY"),
+            "AWS_SECRET_ACCESS_KEY": os.environ.get("MINIO_SECRET_KEY"),
+            "BUCKET": os.environ.get("BUCKET"),
+            "CSV_INGESTION_BUCKET": os.environ.get("CSV_INGESTION_BUCKET"),
+            "MANIFEST_PG_HOST": os.environ.get("MANIFEST_PG_HOST"),
+            "MANIFEST_PG_PORT": os.environ.get("MANIFEST_PG_PORT"),
+            "MANIFEST_PG_DB": os.environ.get("MANIFEST_PG_DB"),
         },
         secrets=secrets,
         # config_file="/opt/airflow/plugins/kubeconfig",  # mutually exclusive with AF connections config

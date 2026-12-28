@@ -5,48 +5,37 @@ from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
 from callbacks.failure import on_dag_failure_notify, push_and_log
 from callbacks.success import on_manifest_success_callback
+from kubernetes.client import models as k8s
 from operators.dict_branch import DictBranchOperator
 from operators.fail import FailOperator
 from pendulum import datetime
 
-# TODO: add these secrets to the cluster
 secrets = [
     Secret(
         deploy_type="env",
         deploy_target="MANIFEST_PG_USER",
-        secret="manifest-pg-secret",
+        secret="run-meta-db-secret",
         key="username",
     ),
     Secret(
         deploy_type="env",
-        deploy_target="MANIFEST_PG_DB",
-        secret="manifest-pg-secret",
-        key="db",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="MANIFEST_PG_HOST",
-        secret="manifest-pg-secret",
-        key="host",
-    ),
-    Secret(
-        deploy_type="env",
-        deploy_target="MANIFEST_PG_PORT",
-        secret="manifest-pg-secret",
-        key="port",
-    ),
-    Secret(
-        deploy_type="env",
         deploy_target="MANIFEST_PG_PASSWORD",
-        secret="manifest-pg-secret",
+        secret="run-meta-db-secret",
         key="password",
     ),
-    Secret(
-        deploy_type="env",
-        deploy_target="XCOM_OUT",
-        secret="airflow-secret",
-        key="xcom_out",
-    ),
+]
+
+envs = [
+    k8s.V1EnvVar(
+        name=key,
+        value_from=k8s.V1EnvVarSource(
+            config_map_key_ref=k8s.V1ConfigMapKeySelector(
+                name="airflow-app-config",
+                key=key,
+            )
+        ),
+    )
+    for key in ["MANIFEST_PG_HOST", "MANIFEST_PG_PORT", "MANIFEST_PG_DB", "XCOM_OUT"]
 ]
 
 with DAG(
@@ -67,9 +56,9 @@ with DAG(
     # fmt: off
     check_manifest_file_is_uploaded = KubernetesPodOperator(
         task_id="t1_check_manifest_file_is_uploaded",
-        kubernetes_conn_id="kubernetes_conn_id",
+        # kubernetes_conn_id="kubernetes_conn_id",
         name="manifest-{{ ts_nodash }}",
-        namespace="dyrmgraph",
+        namespace="airflow",
         image="xuanminator/dyrmgraph_ingest:1.0",
         cmds=["python -m ingest.gdelt_manifest"],
         image_pull_policy="IfNotPresent",
@@ -78,9 +67,10 @@ with DAG(
         on_finish_action="keep_pod",  # debug
         # on_finish_action="delete_pod",
         deferrable=True,
-        env_vars={
-            "RUN_ID": "{{ dag_run.run_id }}",
-        },
+        env_vars=[
+            k8s.V1EnvVar(name="RUN_ID", value="{{ dag_run.run_id }}"),
+            *envs
+        ],
         secrets=secrets,
         poll_interval=30.0,
         logging_interval=5,

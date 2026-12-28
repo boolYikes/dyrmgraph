@@ -42,7 +42,7 @@ with DAG(
     send_to_discord = DiscordWebhookOperator(
         task_id="t4_send_to_discord",
         http_conn_id="discord_conn_id",
-        webhook_endpoint=environ["DISCORD_HOOK"],
+        webhook_endpoint=environ["DISCORD_HOOK"],  # injected via secrets -> values.yaml
         message="{{ ti.xcom_pull(task_ids='t1_aggregate_dlq_messages', key='processed_dlq_messages') }}",
         username="Sassy Myy Bot",
     )
