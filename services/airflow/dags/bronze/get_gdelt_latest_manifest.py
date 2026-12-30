@@ -74,7 +74,7 @@ with DAG(
         secrets=secrets,
         poll_interval=30.0,
         logging_interval=5,
-        service_account_name="airflow",
+        service_account_name="airflow-task",
         do_xcom_push=True,
     )
     # fmt: on
